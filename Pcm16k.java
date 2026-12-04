@@ -29,6 +29,8 @@ final class Pcm16k {
                 sum = 0; samples = 0;
             }
 
+            @Override public void finish() { flush(); }
+
             @Override public void pcm(short[] pcm, int count, int ch, int sr, long ptsUs) {
                 if (pcm == null || count <= 0 || ch <= 0 || sr <= 0) return;
                 final double chunkStart = ptsUs / 1_000_000.0;
