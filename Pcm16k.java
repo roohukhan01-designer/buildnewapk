@@ -5,36 +5,50 @@ import android.net.Uri;
 
 import java.io.ByteArrayOutputStream;
 
-/** Decodes a clip's audio to 16 kHz mono PCM16 once, so every speech engine (and the loudness curve) can reuse it. */
+/** Decodes only the requested time window and resamples it to 16 kHz mono PCM16. */
 final class Pcm16k {
     final byte[] data;
-    final double base;   // source-video time (s) of the first sample
+    final double base;   // source-video time (s) of the first output sample
     private Pcm16k(byte[] d, double b) { data = d; base = b; }
 
     static Pcm16k decode(Context ctx, Uri uri, double startS, double endS, Transcriber.Prog prog) throws Exception {
         final ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 20);
         final double[] base = {-1};
         AudioDecode.run(ctx, uri, startS, endS, new AudioDecode.Sink() {
-            double nextOut, acc;
-            long idx; int cnt;
-            double step = 0;
-            int stepSr = 0;
+            double bucketEnd = Double.NaN, sum;
+            int samples;
+            @Override public void reset() {
+                out.reset(); base[0] = -1; bucketEnd = Double.NaN; sum = 0; samples = 0;
+            }
 
-            @Override public void reset() { out.reset(); base[0] = -1; nextOut = 0; acc = 0; idx = 0; cnt = 0; step = 0; stepSr = 0; }
+            private void flush() {
+                if (samples <= 0) return;
+                short value = (short) Math.max(-32768, Math.min(32767, Math.round(sum / samples)));
+                out.write(value & 0xFF);
+                out.write((value >> 8) & 0xFF);
+                sum = 0; samples = 0;
+            }
 
             @Override public void pcm(short[] pcm, int count, int ch, int sr, long ptsUs) {
-                if (base[0] < 0) base[0] = ptsUs / 1e6;
-                if (sr != stepSr) { stepSr = sr; step = sr / 16000.0; if (nextOut < step) nextOut = idx + step; }
-                for (int p = 0; p + ch <= count; p += ch) {
-                    int s = 0;
-                    for (int c = 0; c < ch; c++) s += pcm[p + c];
-                    acc += s / (double) ch; cnt++; idx++;
-                    if (idx >= nextOut) {
-                        short o = (short) (acc / Math.max(1, cnt));
-                        acc = 0; cnt = 0; nextOut += step;
-                        out.write(o & 0xFF);
-                        out.write((o >> 8) & 0xFF);
+                if (pcm == null || count <= 0 || ch <= 0 || sr <= 0) return;
+                final double chunkStart = ptsUs / 1_000_000.0;
+                final double period = 1.0 / sr;
+                for (int frame = 0, p = 0; p + ch <= count; frame++, p += ch) {
+                    double time = chunkStart + frame * period;
+                    if (time < startS) continue;
+                    if (time >= endS) break;
+                    if (base[0] < 0) {
+                        base[0] = time;
+                        bucketEnd = time + 1.0 / 16000.0;
                     }
+                    while (time >= bucketEnd) {
+                        flush();
+                        bucketEnd += 1.0 / 16000.0;
+                    }
+                    long mono = 0;
+                    for (int c = 0; c < ch; c++) mono += pcm[p + c];
+                    sum += mono / (double) ch;
+                    samples++;
                 }
             }
         }, p -> { if (prog != null) prog.on(p); });
