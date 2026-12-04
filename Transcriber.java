@@ -86,7 +86,10 @@ final class Transcriber {
     static JSONObject run(Context ctx, Uri uri, double startS, double endS, String lang, String key, Prog prog, boolean wantEnergy) throws Exception {
         boolean auto = lang == null || lang.isEmpty() || lang.startsWith("auto");
         String iso = auto || lang.length() < 2 ? null : lang.substring(0, 2).toLowerCase();
-        Pcm16k pcm = Pcm16k.decode(ctx, uri, startS, endS, p -> prog.on(p * 30 / 100));
+        if (prog != null) prog.on(0);
+        Pcm16k pcm = Pcm16k.decode(ctx, uri, startS, endS, p -> { if (prog != null) prog.on(p * 30 / 100); });
+        if (pcm.data.length == 0) throw new IOException("No audio samples could be decoded from this video section. Try another video or convert it to MP4/AAC.");
+        if (prog != null) prog.on(31);
         JSONArray energy = null;
         if (wantEnergy) {
             double[] pr = Energy.profileFromPcm(pcm.data, pcm.base, startS, endS);
@@ -105,7 +108,7 @@ final class Transcriber {
         boolean rtl = false;
         if (key != null && key.trim().length() > 10) {
             try {
-                prog.on(40);
+                if (prog != null) prog.on(40);
                 File cf = cacheFile(ctx, pcm, iso);
                 CloudAsr.Result r = readCache(cf);
                 if (r == null) {
@@ -125,6 +128,7 @@ final class Transcriber {
                 String reason = "Offline captions support English and Hindi only. Urdu and other languages need the Groq Whisper key or an imported .srt file.";
                 throw new IOException((cloudErr != null ? cloudErr + " " : "") + reason);
             }
+            if (prog != null) prog.on(40);
             words = vosk(ctx, pcm, mk, prog);
             detected = mk.equals("en") ? "english" : "hindi";
             rtl = false;
