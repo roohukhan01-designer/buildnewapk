@@ -30,6 +30,7 @@ final class AudioDecode {
         void reset();
         /** Interleaved 16-bit samples. count = number of shorts. */
         void pcm(short[] data, int count, int channels, int sampleRate, long ptsUs);
+        default void finish() { }
     }
 
     interface Prog { void on(int pct); }
@@ -57,6 +58,7 @@ final class AudioDecode {
                 try {
                     sink.reset();
                     attempt(ctx, src, startS, endS, sink, prog, mode == 1);
+                    sink.finish();
                     return;
                 } catch (NoAudio e) {
                     throw e;
