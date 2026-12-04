@@ -386,9 +386,9 @@ window.claude={use:async n=>n==='downloads'?{save:async({filename,data})=>{
   if(!B.end())throw new Error('Finishing the file failed')}catch(e){B.abort();throw e}}}:null};
 /* promise wrapper around native jobs (transcribe / export) */
 window.cfNative={id:0,jobs:{},
- call(fn,payload,onprog){return new Promise((res,rej)=>{const id=++this.id;this.jobs[id]={res,rej,onprog};try{fn(JSON.stringify(Object.assign({},payload,{id})))}catch(e){delete this.jobs[id];rej(e)}})},
+ call(fn,payload,onprog,timeoutMs){return new Promise((res,rej)=>{const id=++this.id,limit=Number.isFinite(timeoutMs)?timeoutMs:900000;const timer=setTimeout(()=>{const j=this.jobs[id];if(!j)return;delete this.jobs[id];j.rej(new Error('Audio analysis timed out. The phone did not finish reading this section. Try a shorter video or an MP4 file.'))},limit);this.jobs[id]={res,rej,onprog,timer};try{fn(JSON.stringify(Object.assign({},payload,{id})))}catch(e){clearTimeout(timer);delete this.jobs[id];rej(e)}})},
  onProgress(id,p){const j=this.jobs[id];if(j&&j.onprog)j.onprog(p)},
- onResult(id,json){const j=this.jobs[id];if(!j)return;delete this.jobs[id];let r;try{r=JSON.parse(json)}catch(e){return j.rej(e)}r.ok?j.res(r):j.rej(new Error(r.error||'Native task failed'))}};
+ onResult(id,json){const j=this.jobs[id];if(!j)return;clearTimeout(j.timer);delete this.jobs[id];let r;try{r=JSON.parse(json)}catch(e){return j.rej(e)}r.ok?j.res(r):j.rej(new Error(r.error||'Native task failed'))}};
 window.cfBack=()=>{try{if(typeof dg!=='undefined'&&dg.open){dg.close();return true}if(S.view!=='import'){go('import');return true}}catch(e){}return false};
 document.addEventListener('visibilitychange',()=>{try{if(document.hidden&&!exporting&&!capBusy)stopPlay()}catch(e){}});
 })();
@@ -634,7 +634,7 @@ async function aiScan(){const say=m=>$('#alog').textContent=m,dur=Math.floor(S.d
   let r=null;
   /* M28: one unreadable part no longer kills a 3-4 hour scan. Each part gets two tries, then it is skipped and the rest continues. */
   for(let tryNo=0;tryNo<2&&!r;tryNo++){
-   try{r=await withRetry(()=>cfNative.call(s=>AndroidBridge.transcribe(s),{start:a,end:b,lang:cfg.lang,key:cfg.groq,energy:true},p=>{say('Reading audio part '+(k+1)+' of '+N+' ('+hms(a)+')… '+p+'%');bar(Math.max(.02,.55*(k+(Math.max(0,Math.min(100,+p||0))/100))/N))}),say)}
+   try{r=await withRetry(()=>cfNative.call(s=>AndroidBridge.transcribe(s),{start:a,end:b,lang:cfg.lang,key:cfg.groq,energy:true},p=>{say('Reading audio part '+(k+1)+' of '+N+' ('+hms(a)+')… '+p+'%');bar(Math.max(.02,.55*(k+(Math.max(0,Math.min(100,+p||0))/100))/N))},180000),say)}
    catch(e){const m=String(e&&e.message||e);
     if(/no speech/i.test(m)){r={cues:[],energy:[]};break}
     if(/daily limit|no video|pick the video|not enough free storage/i.test(m))throw e;
