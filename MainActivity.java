@@ -381,7 +381,7 @@ public class MainActivity extends ComponentActivity {
                         if (code < 200 || code >= 300) throw new Exception("Groq connection failed (HTTP " + code + ").");
                     } else if ("gemini".equals(provider)) {
                         JSONObject schema = new JSONObject().put("type", "object").put("properties", new JSONObject().put("ok", new JSONObject().put("type", "boolean"))).put("required", new JSONArray().put("ok"));
-                        GeminiClient.generateJson(MainActivity.this, key.trim(), "Return valid JSON only.", "Reply with {\"ok\":true}.", schema);
+                        GeminiClient.generateJson(MainActivity.this, key.trim(), "Return valid JSON only.", "Connection test " + System.currentTimeMillis() + ". Reply with {\"ok\":true}.", schema);
                     } else if ("openrouter".equals(provider)) {
                         JSONObject schema = new JSONObject().put("type", "object").put("properties", new JSONObject().put("ok", new JSONObject().put("type", "boolean"))).put("required", new JSONArray().put("ok"));
                         OpenRouterClient.generateJson(MainActivity.this, key.trim(), q.optString("model", "auto"), "Return valid JSON only.", "Reply with {\"ok\":true}.", schema, null);
