@@ -50,7 +50,15 @@ final class AudioDecode {
             Uri src = sources[s];
             if (s == 1) {
                 if ("file".equalsIgnoreCase(uri.getScheme())) break;   // already a plain file: a copy would not change anything
-                try { src = MediaCache.localize(ctx, uri, "video"); }
+                try {
+                    if (prog != null) prog.on(3);
+                    src = MediaCache.localize(ctx, uri, "video", (copied, total) -> {
+                        if (prog != null) {
+                            int pct = total > 0 ? (int) Math.min(20, 3 + copied * 17L / total) : 4;
+                            prog.on(pct);
+                        }
+                    });
+                }
                 catch (IOException e) { tried.add("private copy: " + Diag.describe(e)); last = e; break; }
             }
             for (int mode = 0; mode < 2; mode++) {
