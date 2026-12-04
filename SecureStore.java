@@ -49,12 +49,12 @@ final class SecureStore {
     static boolean set(Context c, String name, String value) {
         SharedPreferences.Editor ed = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         try {
-            if (value == null || value.trim().isEmpty()) { ed.remove(name).apply(); return true; }
+            if (value == null || value.trim().isEmpty()) return ed.remove(name).commit();
             Cipher ci = Cipher.getInstance("AES/GCM/NoPadding");
             ci.init(Cipher.ENCRYPT_MODE, key());
             byte[] ct = ci.doFinal(value.trim().getBytes(StandardCharsets.UTF_8));
-            ed.putString(name, Base64.encodeToString(ci.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP)).apply();
-            return true;
+            ed.putString(name, Base64.encodeToString(ci.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP));
+            return ed.commit();
         } catch (Exception e) {
             return false;
         }
