@@ -194,7 +194,7 @@ final class Transcriber {
         } catch (Exception ignored) { }
     }
 
-    /** Picks the offline model (English or Hindi/Urdu) that understands the first seconds better. */
+    /** Picks the offline model (English or Hindi) that best recognizes the first seconds. */
     private static String probe(Context ctx, byte[] pcm) throws Exception {
         int n = Math.min(pcm.length, 16000 * 2 * 12);
         byte[] head = java.util.Arrays.copyOf(pcm, n);
