@@ -598,7 +598,7 @@ const step=(id,st,m)=>{const l=$('#s-'+id);l.className=st;if(m)l.textContent=m};
 const bar=p=>{const n=Math.round(p*100);$('#pb').style.width=n+'%';$('#pp').textContent=n+'%'};
 
 /* ---- AI scan: native listening for any length, AI decides the high points (Gemini) ---- */
-const SCAN_CH=480;
+const SCAN_CH=60;
 const jparse=t=>JSON.parse(String(t).replace(/^```(?:json)?|```$/g,'').trim());
 const hms=t=>{t=Math.max(0,Math.floor(t));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return(h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(s).padStart(2,'0')};
 async function withRetry(fn,say){for(let a=0;;a++){try{return await fn()}catch(e){const m=String(e&&e.message||e);if(/daily limit/i.test(m))throw e;if(a<3&&/rate|429|limit|quota|busy|overload|503|unavailable/i.test(m)){for(let s=65;s>0;s--){say('Waiting for the free AI limit to reset… '+s+'s');await new Promise(r=>setTimeout(r,1000))}continue}throw e}}}
@@ -630,11 +630,11 @@ async function aiEditAll(ids,say){let n=0;for(const i of ids){say('AI editor is 
 async function aiScan(){const say=m=>$('#alog').textContent=m,dur=Math.floor(S.dur),N=Math.ceil(dur/SCAN_CH),energy=new Float32Array(dur+2),cues=[];
  step('aud','run');
  let badParts=0,lastErr=null;
- for(let k=0;k<N;k++){const a=k*SCAN_CH,b=Math.min(dur,a+SCAN_CH);bar(Math.max(.01,.55*k/N));say('Starting audio analysis: part '+(k+1)+' of '+N+' ('+hms(a)+'–'+hms(b)+')…');
+ for(let k=0;k<N;k++){const a=k*SCAN_CH,b=Math.min(dur,a+SCAN_CH);bar(Math.max(.02,.55*k/N));say('Preparing audio decoder for part '+(k+1)+' of '+N+' ('+hms(a)+'–'+hms(b)+')…');
   let r=null;
   /* M28: one unreadable part no longer kills a 3-4 hour scan. Each part gets two tries, then it is skipped and the rest continues. */
   for(let tryNo=0;tryNo<2&&!r;tryNo++){
-   try{r=await withRetry(()=>cfNative.call(s=>AndroidBridge.transcribe(s),{start:a,end:b,lang:cfg.lang,key:cfg.groq,energy:true},p=>{say('Listening to part '+(k+1)+' of '+N+' ('+hms(a)+')… '+p+'%');bar(Math.max(.01,.55*(k+(Math.max(0,Math.min(100,+p||0))/100))/N))}),say)}
+   try{r=await withRetry(()=>cfNative.call(s=>AndroidBridge.transcribe(s),{start:a,end:b,lang:cfg.lang,key:cfg.groq,energy:true},p=>{say('Reading audio part '+(k+1)+' of '+N+' ('+hms(a)+')… '+p+'%');bar(Math.max(.02,.55*(k+(Math.max(0,Math.min(100,+p||0))/100))/N))}),say)}
    catch(e){const m=String(e&&e.message||e);
     if(/no speech/i.test(m)){r={cues:[],energy:[]};break}
     if(/daily limit|no video|pick the video|not enough free storage/i.test(m))throw e;
