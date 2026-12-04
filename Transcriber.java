@@ -122,7 +122,7 @@ final class Transcriber {
         }
         if (words == null) {
             String mk;
-            if (auto) mk = probe(ctx, pcm.data);
+            if (auto) { if (prog != null) prog.on(34); mk = probe(ctx, pcm.data); }
             else mk = iso.equals("en") ? "en" : iso.equals("hi") ? "hi" : null;
             if (mk == null) {
                 String reason = "Offline captions support English and Hindi only. Urdu and other languages need the Groq Whisper key or an imported .srt file.";
@@ -240,7 +240,7 @@ final class Transcriber {
                 int len = Math.min(8000, total - off);
                 if (rec.acceptWaveForm(java.util.Arrays.copyOfRange(pcm.data, off, off + len), len))
                     collect(rec.getResult(), pcm.base, words);
-                int pct = 30 + (int) (off * 69L / Math.max(1, total));
+                int pct = 40 + (int) (off * 59L / Math.max(1, total));
                 if (pct != lastPct) { lastPct = pct; if (prog != null) prog.on(pct); }
             }
             collect(rec.getFinalResult(), pcm.base, words);
