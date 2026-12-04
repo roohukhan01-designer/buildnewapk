@@ -166,10 +166,10 @@ final class ClipExporter {
                 String ro = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
                 rot = ro == null ? 0 : Integer.parseInt(ro);
                 if (vw < 1 || vh < 1) throw new IOException("The video dimensions could not be read. The file may be damaged or use an unsupported codec.");
-            } catch (IOException e) {
-                throw e;
-            } catch (RuntimeException e) {
-                throw new IOException("Android could not open the selected video. Try saving it as an H.264 MP4 and import it again.", e);
+            } catch (IOException ioError) {
+                throw ioError;
+            } catch (RuntimeException runtimeError) {
+                throw new IOException("Android could not open the selected video. Try saving it as an H.264 MP4 and import it again.", runtimeError);
             } finally { try { r.release(); } catch (Exception ignored) { } }
             if (rot == 90 || rot == 270) { int t = vw; vw = vh; vh = t; }
 
