@@ -73,6 +73,8 @@ public class MainActivity extends ComponentActivity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Animator> loops = new ArrayList<>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    // Audio decoding gets its own queue so exports, uploads or other bridge work cannot block analysis.
+    private final ExecutorService audioWorker = Executors.newSingleThreadExecutor();
     private final ExecutorService netWorker = Executors.newSingleThreadExecutor();
     private final AtomicInteger busy = new AtomicInteger();
     private Uri videoUri;
@@ -474,10 +476,10 @@ public class MainActivity extends ComponentActivity {
             final Uri src = videoUri;
             if (src == null) { fail(id, "Pick the video again so the app can read its audio."); return; }
             keepAwake(true);
-            worker.execute(() -> {
+            // Report before queuing work so the page never looks idle while analysis is being scheduled.
+            js("cfNative.onProgress(" + id + ",5)");
+            audioWorker.execute(() -> {
                 try {
-                    // Report immediately: provider reads and decoder setup happen before PCM arrives.
-                    js("cfNative.onProgress(" + id + ",5)");
                     JSONObject r = Transcriber.run(MainActivity.this, src, q.getDouble("start"), q.getDouble("end"),
                             q.optString("lang", "auto"), q.optString("key", ""), p -> js("cfNative.onProgress(" + id + "," + Math.max(5, p) + ")"), q.optBoolean("energy"));
                     r.put("ok", true);
@@ -699,6 +701,7 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
         worker.shutdownNow();
+        audioWorker.shutdownNow();
         for (Animator a : loops) a.cancel();
         if (web != null) {
             ViewGroup p = (ViewGroup) web.getParent();
