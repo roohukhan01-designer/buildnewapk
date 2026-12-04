@@ -126,11 +126,13 @@ final class Transcriber {
                 throw new IOException((cloudErr != null ? cloudErr + " " : "") + reason);
             }
             words = vosk(ctx, pcm, mk, prog);
-            detected = mk.equals("en") ? "english" : "hindi/urdu";
+            detected = mk.equals("en") ? "english" : "hindi";
             rtl = false;
         }
-        List<Painter.W> inside = new ArrayList<>();
-        for (Painter.W w : words) if (w.a >= startS - 0.15 && w.a <= endS) inside.add(w);
+        List<Painter.W> inside = normalizeWords(words, startS, endS);
+        // A Hindi model is not an Urdu model. Detect Arabic-script output if a model/provider
+        // actually returns it, so the renderer does not accidentally lay it out left-to-right.
+        if (!rtl) for (Painter.W w : inside) if (Painter.arabicScript(w.w)) { rtl = true; break; }
         JSONObject out = new JSONObject();
         out.put("cues", group(inside));
         out.put("lang", detected);
@@ -252,7 +254,46 @@ final class Transcriber {
         }
     }
 
-    /** Pages of up to 4 words; a new page also starts after a pause or when a page runs long. */
+    /**
+     * Sanitize provider timestamps before they reach the editor/exporter. Cloud ASR and
+     * offline ASR can return malformed, repeated or slightly out-of-order word entries.
+     * Keep every accepted time in the selected source-video range.
+     */
+    private static List<Painter.W> normalizeWords(List<Painter.W> input, double startS, double endS) {
+        List<Painter.W> sorted = new ArrayList<>();
+        if (input == null || !Double.isFinite(startS) || !Double.isFinite(endS) || endS <= startS) return sorted;
+        for (Painter.W w : input) {
+            if (w == null || w.w == null) continue;
+            String token = w.w.trim().replaceAll("\\s+", " ");
+            if (token.isEmpty() || !Double.isFinite(w.a) || !Double.isFinite(w.b) || w.b <= w.a) continue;
+            if (w.b < startS - 0.35 || w.a > endS + 0.20 || w.b - w.a > 5.0) continue;
+            double a = Math.max(startS, w.a);
+            double b = Math.min(endS, w.b);
+            if (b <= a) continue;
+            sorted.add(new Painter.W(token, a, b));
+        }
+        java.util.Collections.sort(sorted, (x, y) -> {
+            int byStart = Double.compare(x.a, y.a);
+            return byStart != 0 ? byStart : Double.compare(x.b, y.b);
+        });
+        List<Painter.W> clean = new ArrayList<>();
+        for (Painter.W w : sorted) {
+            if (!clean.isEmpty()) {
+                Painter.W prev = clean.get(clean.size() - 1);
+                String p = prev.w.replaceAll("[\\p{Punct}\\p{IsPunctuation}]+$", "").toLowerCase(java.util.Locale.ROOT);
+                String n = w.w.replaceAll("[\\p{Punct}\\p{IsPunctuation}]+$", "").toLowerCase(java.util.Locale.ROOT);
+                // Whisper occasionally repeats a boundary word. Remove only near-identical
+                // consecutive entries whose timings substantially overlap.
+                double overlap = Math.min(prev.b, w.b) - Math.max(prev.a, w.a);
+                double shorter = Math.min(prev.b - prev.a, w.b - w.a);
+                if (!p.isEmpty() && p.equals(n) && overlap > 0 && shorter > 0 && overlap / shorter >= 0.55) continue;
+            }
+            clean.add(w);
+        }
+        return clean;
+    }
+
+    /** Caption pages end at sentence punctuation, pauses, or comfortable reading limits. */
     private static JSONArray group(List<Painter.W> ws) throws Exception {
         JSONArray out = new JSONArray();
         List<Painter.W> cur = new ArrayList<>();
@@ -260,7 +301,11 @@ final class Transcriber {
             boolean flush = i == ws.size();
             if (!flush && !cur.isEmpty()) {
                 Painter.W prev = cur.get(cur.size() - 1), w = ws.get(i);
-                if (cur.size() >= 4 || w.a - prev.b > 0.7 || w.b - cur.get(0).a > 2.4) flush = true;
+                String last = prev.w.trim();
+                boolean sentenceEnd = last.matches(".*[.!?؟。！？…][\\\"'’”)]*$");
+                boolean clauseEnd = last.matches(".*[,،;:][\\\"'’”)]*$");
+                if (sentenceEnd || cur.size() >= 5 || w.a - prev.b > 0.55 ||
+                        (clauseEnd && cur.size() >= 3) || w.b - cur.get(0).a > 2.8) flush = true;
             }
             if (flush && !cur.isEmpty()) {
                 JSONObject c = new JSONObject();
