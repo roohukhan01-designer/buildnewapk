@@ -474,8 +474,9 @@ if(!cfg.v4){cfg.v4=1;cfg.cap='auto';cfg.font='auto';try{localStorage.setItem('cf
 if(!cfg.v3){cfg.v3=1;cfg.lang='auto';cfg.react=true;cfg.font='auto';cfg.cap='auto';try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}}
 if(!cfg.v16){if(cfg.cap==='auto')cfg.cap='gold';if(cfg.font==='auto')cfg.font='Poppins';cfg.v16=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}}
 if(!cfg.v17){cfg.capSize=100;cfg.capPos='bottom';cfg.v17=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}} if(!cfg.v18){cfg.srcVol=100;cfg.v18=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}} if(!cfg.v19){cfg.musicFadeIn=0.5;cfg.musicFadeOut=1.6;cfg.v19=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}} if(!cfg.v20){cfg.voiceEnhance=false;cfg.v20=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}}
-const persist=()=>{try{const c=Object.assign({},cfg);delete c.groq;delete c.gemini;delete c.openrouter;delete c.ytId;delete c.ytSecret;delete c.ytKey;localStorage.setItem('cf',JSON.stringify(c))}catch(e){}try{if(window.AndroidBridge){AndroidBridge.setSecret('groq',cfg.groq||'');AndroidBridge.setSecret('gemini',cfg.gemini||'');AndroidBridge.setSecret('openrouter',cfg.openrouter||'');AndroidBridge.setSecret('yt_id',cfg.ytId||'');AndroidBridge.setSecret('yt_secret',cfg.ytSecret||'');AndroidBridge.setSecret('ytKey',cfg.ytKey||'')}}catch(e){}};
-try{if(window.AndroidBridge){const k=AndroidBridge.getSecret('groq'),g=AndroidBridge.getSecret('gemini'),orK=AndroidBridge.getSecret('openrouter');if(k)cfg.groq=k;if(g)cfg.gemini=g;if(orK)cfg.openrouter=orK;const yi=AndroidBridge.getSecret('yt_id'),ys=AndroidBridge.getSecret('yt_secret');if(yi)cfg.ytId=yi;if(ys)cfg.ytSecret=ys;const yk=AndroidBridge.getSecret('ytKey');if(yk)cfg.ytKey=yk;if((!k&&cfg.groq)||(!g&&cfg.gemini))persist();}else{delete cfg.groq;delete cfg.gemini;delete cfg.openrouter;delete cfg.ytId;delete cfg.ytSecret;delete cfg.ytKey}}catch(e){}
+const persist=()=>{try{const c=Object.assign({},cfg);delete c.groq;delete c.gemini;delete c.openrouter;delete c.ytId;delete c.ytSecret;delete c.ytKey;localStorage.setItem('cf',JSON.stringify(c))}catch(e){}};
+const saveSecrets=()=>{if(!window.AndroidBridge)return false;try{return AndroidBridge.setSecret('groq',cfg.groq||'')&&AndroidBridge.setSecret('gemini',cfg.gemini||'')&&AndroidBridge.setSecret('openrouter',cfg.openrouter||'')&&AndroidBridge.setSecret('yt_id',cfg.ytId||'')&&AndroidBridge.setSecret('yt_secret',cfg.ytSecret||'')&&AndroidBridge.setSecret('ytKey',cfg.ytKey||'')}catch(e){return false}};
+try{if(window.AndroidBridge){const k=AndroidBridge.getSecret('groq'),g=AndroidBridge.getSecret('gemini'),orK=AndroidBridge.getSecret('openrouter');if(k)cfg.groq=k;if(g)cfg.gemini=g;if(orK)cfg.openrouter=orK;const yi=AndroidBridge.getSecret('yt_id'),ys=AndroidBridge.getSecret('yt_secret');if(yi)cfg.ytId=yi;if(ys)cfg.ytSecret=ys;const yk=AndroidBridge.getSecret('ytKey');if(yk)cfg.ytKey=yk;if((!k&&cfg.groq)||(!g&&cfg.gemini)||(!orK&&cfg.openrouter))saveSecrets();}else{delete cfg.groq;delete cfg.gemini;delete cfg.openrouter;delete cfg.ytId;delete cfg.ytSecret;delete cfg.ytKey}}catch(e){}
 const S={file:null,url:'',dur:0,clips:[],cues:[],tracks:[],sel:0,curve:[],audioCurve:[],busy:false,view:'import'};
 const vid=document.createElement('video');vid.playsInline=true;vid.preload='auto';
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',4500)};
@@ -634,7 +635,7 @@ async function aiScan(){const say=m=>$('#alog').textContent=m,dur=Math.floor(S.d
   let r=null;
   /* M28: one unreadable part no longer kills a 3-4 hour scan. Each part gets two tries, then it is skipped and the rest continues. */
   for(let tryNo=0;tryNo<2&&!r;tryNo++){
-   try{r=await withRetry(()=>cfNative.call(s=>AndroidBridge.transcribe(s),{start:a,end:b,lang:cfg.lang,key:cfg.groq,energy:true},p=>say('Listening to part '+(k+1)+' of '+N+' ('+hms(a)+')… '+p+'%')),say)}
+   try{r=await withRetry(()=>cfNative.call(s=>AndroidBridge.transcribe(s),{start:a,end:b,lang:cfg.lang,key:cfg.groq,energy:true},p=>{say('Listening to part '+(k+1)+' of '+N+' ('+hms(a)+')… '+p+'%');bar(.55*(k+(Math.max(0,Math.min(100,+p||0))/100))/N)}),say)}
    catch(e){const m=String(e&&e.message||e);
     if(/no speech/i.test(m)){r={cues:[],energy:[]};break}
     if(/daily limit|no video|pick the video|not enough free storage/i.test(m))throw e;
@@ -915,13 +916,14 @@ $$('[data-k]').forEach(el=>{const k=el.dataset.k,o=el.previousElementSibling&&el
 
 /* API keys: explicit Save button, read-back check, status line */
 function keyStatus(k){const el=$('#ks_'+k);if(!el)return;let stored='';try{if(window.AndroidBridge)stored=AndroidBridge.getSecret(k)||''}catch(e){}
- const has=!!(cfg[k]&&cfg[k].trim());el.textContent=!has?'No key saved':(window.AndroidBridge?(stored?'Saved on this phone ✓ (ends …'+stored.trim().slice(-4)+')':'Not saved yet. Tap Save key'):'Key kept for this session only (open the real app to store it)');el.style.color=has&&stored?'#6fe08a':'';}
-function saveKey(k){const inp=document.querySelector('[data-k="'+k+'"]');cfg[k]=(inp.value||'').trim().replace(/^["']|["']$/g,'');inp.value=cfg[k];persist();keyStatus(k);
- if(!cfg[k]){toast('Nothing to save. Paste the key first.');return}
- let ok=true;try{if(window.AndroidBridge)ok=(AndroidBridge.getSecret(k)||'')===cfg[k]}catch(e){ok=false}
- toast(ok?'Key saved ✓':'Could not save the key. Try again, or restart the app.')}
+ const has=!!(cfg[k]&&cfg[k].trim());el.textContent=!has?'No key saved':(window.AndroidBridge?(stored&&stored===cfg[k]?'Saved securely on this phone ✓ (ends …'+stored.trim().slice(-4)+')':'Not saved on this phone — tap Save key'):'Key kept for this session only (open the installed app to store it)');el.style.color=has&&stored===cfg[k]?'#6fe08a':'';}
+function saveKey(k){const inp=document.querySelector('[data-k="'+k+'"]');if(!inp)return;cfg[k]=(inp.value||'').trim().replace(/^["']|["']$/g,'');inp.value=cfg[k];
+ if(!cfg[k]){toast('Nothing to save. Paste the key first.');keyStatus(k);return}
+ if(!window.AndroidBridge){persist();keyStatus(k);toast('Open the installed ClipForge app to save API keys securely.');return}
+ let ok=false;try{ok=AndroidBridge.setSecret(k,cfg[k])===true&&(AndroidBridge.getSecret(k)||'')===cfg[k]}catch(e){ok=false}
+ persist();keyStatus(k);toast(ok?'Key saved securely ✓':'Android could not save this key. Check device storage and try again.');}
 $$('[data-save]').forEach(b=>b.onclick=()=>saveKey(b.dataset.save));
-$$('[data-clear]').forEach(b=>b.onclick=()=>{const k=b.dataset.clear,inp=document.querySelector('[data-k="'+k+'"]');inp.value='';cfg[k]='';persist();keyStatus(k);toast('Key removed')});
+$$('[data-clear]').forEach(b=>b.onclick=()=>{const k=b.dataset.clear,inp=document.querySelector('[data-k="'+k+'"]');inp.value='';cfg[k]='';try{if(window.AndroidBridge)AndroidBridge.setSecret(k,'')}catch(e){}persist();keyStatus(k);toast('Key removed')});
 ['groq','gemini','openrouter','ytKey'].forEach(k=>{const inp=document.querySelector('[data-k="'+k+'"]');if(inp){inp.addEventListener('paste',()=>setTimeout(()=>saveKey(k),60));inp.addEventListener('change',()=>saveKey(k))}keyStatus(k)});
 
 /* OpenRouter model list (M26) */
