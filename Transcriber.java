@@ -74,8 +74,8 @@ final class Transcriber {
 
     /**
      * Captions one clip. With a Groq key the spoken language is detected automatically by Whisper (any language).
-     * Without a key, or if the cloud is unreachable, the offline models are used: English and Hindi/Urdu speech,
-     * chosen automatically when the language is "auto".
+     * Without a key, or if the cloud is unreachable, the offline models are used: English and Hindi speech,
+     * chosen automatically when the language is "auto". Urdu requires the cloud Whisper provider.
      * Returns {cues:[{a,b,t,w:[[word,start,end]]}], lang, rtl, engine} in source-video seconds.
      */
     static JSONObject run(Context ctx, Uri uri, double startS, double endS, String lang, String key, Prog prog) throws Exception {
@@ -280,8 +280,8 @@ final class Transcriber {
         for (Painter.W w : sorted) {
             if (!clean.isEmpty()) {
                 Painter.W prev = clean.get(clean.size() - 1);
-                String p = prev.w.replaceAll("[\\p{Punct}\\p{IsPunctuation}]+$", "").toLowerCase(java.util.Locale.ROOT);
-                String n = w.w.replaceAll("[\\p{Punct}\\p{IsPunctuation}]+$", "").toLowerCase(java.util.Locale.ROOT);
+                String p = prev.w.replaceAll("[\\p{Punct}،؟۔]+$", "").toLowerCase(java.util.Locale.ROOT);
+                String n = w.w.replaceAll("[\\p{Punct}،؟۔]+$", "").toLowerCase(java.util.Locale.ROOT);
                 // Whisper occasionally repeats a boundary word. Remove only near-identical
                 // consecutive entries whose timings substantially overlap.
                 double overlap = Math.min(prev.b, w.b) - Math.max(prev.a, w.a);
