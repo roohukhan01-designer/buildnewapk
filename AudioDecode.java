@@ -90,6 +90,7 @@ final class AudioDecode {
         MediaCodec dec = null;
         boolean started = false;
         try {
+            if (prog != null) prog.on(1);
             ex.setDataSource(ctx, uri, null);
             int ai = -1;
             for (int i = 0; i < ex.getTrackCount(); i++) {
@@ -110,6 +111,7 @@ final class AudioDecode {
             dec.configure(f, null, null, 0);
             dec.start();
             started = true;
+            if (prog != null) prog.on(3);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean inDone = false, outDone = false, floatPcm = false;
             long lastLife = SystemClock.elapsedRealtime();
@@ -117,9 +119,9 @@ final class AudioDecode {
             short[] tmp = new short[1 << 14];
             while (!outDone) {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Cancelled.");
-                if (SystemClock.elapsedRealtime() - lastLife > 20000) throw new IOException("The audio decoder stopped answering.");
+                if (SystemClock.elapsedRealtime() - lastLife > 30000) throw new IOException("The audio decoder stopped responding for 30 seconds. The video format may not be supported by this phone.");
                 if (!inDone) {
-                    int ii = dec.dequeueInputBuffer(10000);
+                    int ii = dec.dequeueInputBuffer(5000);
                     if (ii >= 0) {
                         ByteBuffer ib = dec.getInputBuffer(ii);
                         int n = ib == null ? -1 : ex.readSampleData(ib, 0);
@@ -130,11 +132,15 @@ final class AudioDecode {
                         } else {
                             dec.queueInputBuffer(ii, 0, n, st, 0);
                             ex.advance();
+                            if (prog != null && st >= startUs) {
+                                int inputPct = (int) Math.max(3, Math.min(98, 3 + (st - startUs) * 95.0 / Math.max(1, endUs - startUs)));
+                                if (inputPct > lastPct) { lastPct = inputPct; prog.on(inputPct); }
+                            }
                         }
                         lastLife = SystemClock.elapsedRealtime();
                     }
                 }
-                int oi = dec.dequeueOutputBuffer(info, 10000);
+                int oi = dec.dequeueOutputBuffer(info, 5000);
                 if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     MediaFormat of = dec.getOutputFormat();
                     if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sr = of.getInteger(MediaFormat.KEY_SAMPLE_RATE);
@@ -167,8 +173,8 @@ final class AudioDecode {
                             sink.pcm(pcm, count, Math.max(1, ch), Math.max(8000, sr), info.presentationTimeUs);
                         }
                         if (prog != null) {
-                            int pct = (int) Math.max(0, Math.min(99, (info.presentationTimeUs - startUs) * 100.0 / Math.max(1, endUs - startUs)));
-                            if (pct != lastPct) { lastPct = pct; prog.on(pct); }
+                            int pct = (int) Math.max(3, Math.min(99, 3 + (info.presentationTimeUs - startUs) * 95.0 / Math.max(1, endUs - startUs)));
+                            if (pct > lastPct) { lastPct = pct; prog.on(pct); }
                         }
                     }
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true;
