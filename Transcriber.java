@@ -241,7 +241,7 @@ final class Transcriber {
                 if (rec.acceptWaveForm(java.util.Arrays.copyOfRange(pcm.data, off, off + len), len))
                     collect(rec.getResult(), pcm.base, words);
                 int pct = 30 + (int) (off * 69L / Math.max(1, total));
-                if (pct != lastPct) { lastPct = pct; prog.on(pct); }
+                if (pct != lastPct) { lastPct = pct; if (prog != null) prog.on(pct); }
             }
             collect(rec.getFinalResult(), pcm.base, words);
         } finally { try { rec.close(); } catch (Exception ignored) { } }
