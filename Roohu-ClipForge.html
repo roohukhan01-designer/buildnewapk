@@ -634,7 +634,7 @@ async function aiScan(){const say=m=>$('#alog').textContent=m,dur=Math.floor(S.d
   let r=null;
   /* M28: one unreadable part no longer kills a 3-4 hour scan. Each part gets two tries, then it is skipped and the rest continues. */
   for(let tryNo=0;tryNo<2&&!r;tryNo++){
-   try{r=await withRetry(()=>cfNative.call(s=>AndroidBridge.transcribe(s),{start:a,end:b,lang:cfg.lang,key:cfg.groq,energy:true},p=>{say('Listening to part '+(k+1)+' of '+N+' ('+hms(a)+')… '+p+'%');bar(.55*(k+(Math.max(0,Math.min(100,+p||0))/100))/N)}),say)}
+   try{r=await withRetry(()=>cfNative.call(s=>AndroidBridge.transcribe(s),{start:a,end:b,lang:cfg.lang,key:cfg.groq,energy:true},p=>{say('Listening to part '+(k+1)+' of '+N+' ('+hms(a)+')… '+p+'%');bar(Math.max(.01,.55*(k+(Math.max(0,Math.min(100,+p||0))/100))/N))}),say)}
    catch(e){const m=String(e&&e.message||e);
     if(/no speech/i.test(m)){r={cues:[],energy:[]};break}
     if(/daily limit|no video|pick the video|not enough free storage/i.test(m))throw e;
