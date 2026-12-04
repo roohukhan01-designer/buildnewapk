@@ -358,6 +358,39 @@ public class MainActivity extends ComponentActivity {
                 }
             });
         }
+        /** Checks each provider independently using the key stored on this phone. */
+        @JavascriptInterface public void testAiConnection(final String req) {
+            if (!trusted) return;
+            final JSONObject q;
+            try { q = new JSONObject(req); } catch (Exception e) { return; }
+            final int id = q.optInt("id");
+            final String provider = q.optString("provider", "");
+            worker.execute(() -> {
+                try {
+                    String key = SecureStore.get(MainActivity.this, provider);
+                    if (key == null || key.trim().isEmpty()) throw new Exception("Save the " + provider + " key first.");
+                    if ("groq".equals(provider)) {
+                        HttpURLConnection c = (HttpURLConnection) new java.net.URL("https://api.groq.com/openai/v1/models").openConnection();
+                        c.setRequestMethod("GET");
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(20000);
+                        c.setRequestProperty("Authorization", "Bearer " + key.trim());
+                        int code = c.getResponseCode();
+                        c.disconnect();
+                        if (code == 401 || code == 403) throw new Exception("Groq rejected this key. Check that it is correct and active.");
+                        if (code < 200 || code >= 300) throw new Exception("Groq connection failed (HTTP " + code + ").");
+                    } else if ("gemini".equals(provider)) {
+                        JSONObject schema = new JSONObject().put("type", "object").put("properties", new JSONObject().put("ok", new JSONObject().put("type", "boolean"))).put("required", new JSONArray().put("ok"));
+                        GeminiClient.generateJson(MainActivity.this, key.trim(), "Return valid JSON only.", "Reply with {\"ok\":true}.", schema);
+                    } else if ("openrouter".equals(provider)) {
+                        JSONObject schema = new JSONObject().put("type", "object").put("properties", new JSONObject().put("ok", new JSONObject().put("type", "boolean"))).put("required", new JSONArray().put("ok"));
+                        OpenRouterClient.generateJson(MainActivity.this, key.trim(), q.optString("model", "auto"), "Return valid JSON only.", "Reply with {\"ok\":true}.", schema, null);
+                    } else throw new Exception("Unknown AI provider.");
+                    reply(id, new JSONObject().put("ok", true).put("message", provider + " connection works. The saved key was accepted."));
+                } catch (Throwable e) { fail(id, e); }
+            });
+        }
+
         /** Settings > OpenRouter: the free models this key can use. */
         @JavascriptInterface public void orModels(final String req) {
             if (!trusted) return;
