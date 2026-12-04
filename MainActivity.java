@@ -370,7 +370,7 @@ public class MainActivity extends ComponentActivity {
                     String key = SecureStore.get(MainActivity.this, provider);
                     if (key == null || key.trim().isEmpty()) throw new Exception("Save the " + provider + " key first.");
                     if ("groq".equals(provider)) {
-                        HttpURLConnection c = (HttpURLConnection) new java.net.URL("https://api.groq.com/openai/v1/models").openConnection();
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://api.groq.com/openai/v1/models").openConnection();
                         c.setRequestMethod("GET");
                         c.setConnectTimeout(15000);
                         c.setReadTimeout(20000);
