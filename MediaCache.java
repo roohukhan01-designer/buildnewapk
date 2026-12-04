@@ -22,6 +22,8 @@ import java.util.Locale;
 final class MediaCache {
     private MediaCache() { }
 
+    interface Progress { void on(long copiedBytes, long totalBytes); }
+
     static File dir(Context ctx) {
         File d = new File(ctx.getCacheDir(), "clipforge_media");
         if (!d.exists()) d.mkdirs();
@@ -29,7 +31,11 @@ final class MediaCache {
     }
 
     /** Returns a file:// Uri for the media. file:// input is returned as is. Blocking: call from a worker thread only. */
-    static synchronized Uri localize(Context ctx, Uri uri, String label) throws IOException {
+    static Uri localize(Context ctx, Uri uri, String label) throws IOException {
+        return localize(ctx, uri, label, null);
+    }
+
+    static synchronized Uri localize(Context ctx, Uri uri, String label, Progress progress) throws IOException {
         if (uri == null) throw new IOException("No video is selected. Pick the video again.");
         String scheme = uri.getScheme();
         if ("file".equalsIgnoreCase(scheme)) return uri;
@@ -79,10 +85,18 @@ final class MediaCache {
             if (in == null) throw new IOException("The video provider returned no data.");
             byte[] buf = new byte[1 << 20];
             int n;
+            long copied = 0, lastReport = 0;
+            if (progress != null) progress.on(0, size);
             while ((n = in.read(buf)) != -1) {
                 if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled.");
                 out.write(buf, 0, n);
+                copied += n;
+                if (progress != null && (copied - lastReport >= (4L << 20) || (size > 0 && copied >= size))) {
+                    progress.on(copied, size);
+                    lastReport = copied;
+                }
             }
+            if (progress != null) progress.on(copied, size);
             out.flush();
         } catch (IOException e) {
             part.delete();
