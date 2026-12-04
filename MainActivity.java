@@ -476,8 +476,10 @@ public class MainActivity extends ComponentActivity {
             keepAwake(true);
             worker.execute(() -> {
                 try {
+                    // Report immediately: provider reads and decoder setup happen before PCM arrives.
+                    js("cfNative.onProgress(" + id + ",5)");
                     JSONObject r = Transcriber.run(MainActivity.this, src, q.getDouble("start"), q.getDouble("end"),
-                            q.optString("lang", "auto"), q.optString("key", ""), p -> js("cfNative.onProgress(" + id + "," + p + ")"), q.optBoolean("energy"));
+                            q.optString("lang", "auto"), q.optString("key", ""), p -> js("cfNative.onProgress(" + id + "," + Math.max(5, p) + ")"), q.optBoolean("energy"));
                     r.put("ok", true);
                     reply(id, r);
                 } catch (Throwable e) {
