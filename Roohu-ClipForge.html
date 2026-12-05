@@ -475,7 +475,19 @@ if(!cfg.v3){cfg.v3=1;cfg.lang='auto';cfg.react=true;cfg.font='auto';cfg.cap='aut
 if(!cfg.v16){if(cfg.cap==='auto')cfg.cap='gold';if(cfg.font==='auto')cfg.font='Poppins';cfg.v16=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}}
 if(!cfg.v17){cfg.capSize=100;cfg.capPos='bottom';cfg.v17=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}} if(!cfg.v18){cfg.srcVol=100;cfg.v18=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}} if(!cfg.v19){cfg.musicFadeIn=0.5;cfg.musicFadeOut=1.6;cfg.v19=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}} if(!cfg.v20){cfg.voiceEnhance=false;cfg.v20=1;try{localStorage.setItem('cf',JSON.stringify(cfg))}catch(e){}}
 const persist=()=>{try{const c=Object.assign({},cfg);delete c.groq;delete c.gemini;delete c.openrouter;delete c.ytId;delete c.ytSecret;delete c.ytKey;localStorage.setItem('cf',JSON.stringify(c))}catch(e){}};
-try{if(window.AndroidBridge){const k=AndroidBridge.getSecret('groq'),g=AndroidBridge.getSecret('gemini'),orK=AndroidBridge.getSecret('openrouter');if(k)cfg.groq=k;if(g)cfg.gemini=g;if(orK)cfg.openrouter=orK;const yi=AndroidBridge.getSecret('yt_id'),ys=AndroidBridge.getSecret('yt_secret');if(yi)cfg.ytId=yi;if(ys)cfg.ytSecret=ys;const yk=AndroidBridge.getSecret('ytKey');if(yk)cfg.ytKey=yk;if((!k&&cfg.groq)||(!g&&cfg.gemini)||(!orK&&cfg.openrouter))saveSecrets();}else{delete cfg.groq;delete cfg.gemini;delete cfg.openrouter;delete cfg.ytId;delete cfg.ytSecret;delete cfg.ytKey}}catch(e){}
+try{if(window.AndroidBridge){
+ const keys=['groq','gemini','openrouter','yt_id','yt_secret','ytKey'];
+ for(const k of keys){
+  const stored=AndroidBridge.getSecret(k)||'';
+  const prop=k==='yt_id'?'ytId':k==='yt_secret'?'ytSecret':k;
+  if(stored){cfg[prop]=stored;}
+  else if(cfg[prop]){
+   const legacy=String(cfg[prop]);
+   const migrated=AndroidBridge.setSecret(k,legacy)===true&&(AndroidBridge.getSecret(k)||'')===legacy;
+   if(!migrated)cfg[prop]='';
+  }
+ }
+}else{delete cfg.groq;delete cfg.gemini;delete cfg.openrouter;delete cfg.ytId;delete cfg.ytSecret;delete cfg.ytKey}}catch(e){}
 const S={file:null,url:'',dur:0,clips:[],cues:[],tracks:[],sel:0,curve:[],audioCurve:[],busy:false,view:'import'};
 const vid=document.createElement('video');vid.playsInline=true;vid.preload='auto';
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',4500)};
@@ -916,11 +928,18 @@ $$('[data-k]').forEach(el=>{const k=el.dataset.k,o=el.previousElementSibling&&el
 /* API keys: explicit Save button, read-back check, status line */
 function keyStatus(k){const el=$('#ks_'+k);if(!el)return;let stored='',readOk=false;try{if(window.AndroidBridge){stored=AndroidBridge.getSecret(k)||'';readOk=!!stored&&stored===String(cfg[k]||'')}}catch(e){}
  const has=!!(cfg[k]&&cfg[k].trim());el.textContent=!has?'No key saved':(window.AndroidBridge?(readOk?'Saved securely on this phone ✓ (ends …'+stored.trim().slice(-4)+')':'Storage check failed — tap Save key again'):'Key is temporary in browser mode');el.style.color=readOk?'#6fe08a':'#ffb45c';}
-function saveKey(k){const inp=document.querySelector('[data-k="'+k+'"]');cfg[k]=(inp.value||'').trim().replace(/^["']|["']$/g,'');inp.value=cfg[k];
- if(!cfg[k]){toast('Paste the key first.');keyStatus(k);return}
- if(!window.AndroidBridge){persist();keyStatus(k);toast('This is browser mode. Open the installed app to save keys securely.');return}
- let ok=false;try{ok=AndroidBridge.setSecret(k,cfg[k])===true&&(AndroidBridge.getSecret(k)||'')===cfg[k]}catch(e){ok=false}
- if(ok){persist();keyStatus(k);toast('Key saved securely ✓')}else{keyStatus(k);toast('Key was NOT saved. Reopen Settings and try again.')}}
+function saveKey(k){
+ const inp=document.querySelector('[data-k="'+k+'"]');
+ const value=(inp.value||'').trim().replace(/^[\"']|[\"']$/g,'');
+ if(!value){toast('Paste the key first.');keyStatus(k);return}
+ if(!window.AndroidBridge){toast('Secure storage is unavailable. Open the installed ClipForge app, not a browser preview.');keyStatus(k);return}
+ try{
+  const wrote=AndroidBridge.setSecret(k,value)===true;
+  const stored=AndroidBridge.getSecret(k)||'';
+  if(!wrote||stored!==value){toast('Key was NOT saved. Android secure storage did not confirm it.');keyStatus(k);return}
+  cfg[k]=stored;inp.value=stored;persist();keyStatus(k);toast('Key saved securely ✓');
+ }catch(e){toast('Key was NOT saved: '+(e&&e.message?e.message:'secure storage error'));keyStatus(k);}
+}
 $('[data-save]').forEach(b=>b.onclick=()=>saveKey(b.dataset.save));
 $('[data-clear]').forEach(b=>b.onclick=()=>{const k=b.dataset.clear,inp=document.querySelector('[data-k="'+k+'"]');inp.value='';cfg[k]='';let ok=true;try{if(window.AndroidBridge)ok=AndroidBridge.setSecret(k,'')===true}catch(e){ok=false}persist();keyStatus(k);toast(ok?'Key removed':'Could not clear stored key')});
 async function testAI(provider){
@@ -933,7 +952,7 @@ async function testAI(provider){
  finally{btn.disabled=false}
 }
 $('[data-test-ai]').forEach(b=>b.onclick=()=>testAI(b.dataset.testAi));
-['groq','gemini','openrouter','ytKey'].forEach(k=>{const inp=document.querySelector('[data-k="'+k+'"]');if(inp){inp.addEventListener('paste',()=>setTimeout(()=>saveKey(k),60));inp.addEventListener('change',()=>saveKey(k))}keyStatus(k)});
+['groq','gemini','openrouter','ytKey'].forEach(k=>keyStatus(k));
 
 /* OpenRouter model list (M26) */
 function orFill(list){const sel=document.querySelector('[data-k="orModel"]');if(!sel)return;const keep=cfg.orModel||'auto';sel.innerHTML='<option value="auto">Auto: the app tries the best free models</option>'+list.map(m=>'<option value="'+esc(m.id)+'">'+(m.vision?'👁 ':'')+esc(m.name||m.id)+'</option>').join('');
