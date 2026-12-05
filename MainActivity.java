@@ -92,6 +92,13 @@ public class MainActivity extends ComponentActivity {
         catch (Exception e) { return false; }
     }
 
+    /** Trust the current local WebView URL even during the navigation-callback timing window. */
+    private boolean isTrustedBridgePage() {
+        if (trusted) return true;
+        try { return web != null && isAppUrl(web.getUrl()); }
+        catch (Exception e) { return false; }
+    }
+
     /** Only clips this app saved to the Gallery (MediaStore) or its own Movies folders may be opened, shared, uploaded or deleted by the page. */
     private boolean isOwnClip(String s) {
         try {
@@ -313,8 +320,8 @@ public class MainActivity extends ComponentActivity {
     private class Bridge {
         /** Native features available (offline captions, hardware export, gallery). */
         private boolean secretName(String n) { return "groq".equals(n) || "gemini".equals(n) || "openrouter".equals(n) || "yt_id".equals(n) || "yt_secret".equals(n) || "ytKey".equals(n); }
-        @JavascriptInterface public String getSecret(String name) { return trusted && secretName(name) ? SecureStore.get(MainActivity.this, name) : ""; }
-        @JavascriptInterface public boolean setSecret(String name, String value) { return trusted && secretName(name) && SecureStore.set(MainActivity.this, name, value); }
+        @JavascriptInterface public String getSecret(String name) { return isTrustedBridgePage() && secretName(name) ? SecureStore.get(MainActivity.this, name) : ""; }
+        @JavascriptInterface public boolean setSecret(String name, String value) { return isTrustedBridgePage() && secretName(name) && SecureStore.set(MainActivity.this, name, value); }
         /** Optional Gemini call: the page sends the prompt and schema; the key never leaves the encrypted store. */
         @JavascriptInterface public void gemini(final String req) {
             if (!trusted) return;
